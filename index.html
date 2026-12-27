@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DOOM: City of Shadows</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b13;color:#fff;font-family:system-ui,Arial}
+canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none}
+#brand{position:absolute;top:12px;left:14px;font-weight:900;letter-spacing:3px;color:#ff334f;text-shadow:0 0 12px #f23}
+#stats{position:absolute;top:42px;left:14px;font-size:12px;color:#dce4f5}
+#mission{position:absolute;top:12px;right:12px;max-width:190px;background:#101827dd;border:1px solid #ff334f88;border-radius:10px;padding:9px 11px;font-size:12px}
+#hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-size:11px;color:#cbd5e1;background:#101827bb;padding:7px 10px;border-radius:20px;white-space:nowrap}
+#controls{position:absolute;bottom:18px;left:15px;right:15px;display:flex;justify-content:space-between;align-items:end;pointer-events:auto}
+.pad{display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:4px}
+button{border:1px solid #ffffff55;background:#111c2ddd;color:white;border-radius:12px;font-weight:700;touch-action:none;box-shadow:0 3px 12px #0008}
+.pad button{font-size:20px}.actions{display:grid;grid-template-columns:repeat(2,58px);gap:7px}
+.actions button{height:48px;font-size:11px}.primary{background:#a51d35dd;border-color:#ff536c}
+#toast{position:absolute;bottom:145px;left:50%;transform:translateX(-50%);background:#101827eF;border:1px solid #ff334f88;padding:9px 14px;border-radius:10px;font-size:12px;display:none}
+@media(min-width:800px){#controls{max-width:760px;margin:auto;left:0;right:0}.pad button{opacity:.8}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="brand">DOOM</div><div id="stats">CITY OF SHADOWS · XP <span id="xp">0</span> · CRYSTALS <span id="crystals">0/10</span></div>
+ <div id="mission">MISSION: Find the purple crystals around the city.</div>
+ <div id="hint">WASD / arrow keys to move · drag to look · E to enter car</div>
+ <div id="toast"></div>
+ <div id="controls">
+  <div class="pad">
+   <span></span><button data-key="ArrowUp">▲</button><span></span>
+   <button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button>
+   <span></span><button data-key="Shift">RUN</button><span></span>
+  </div>
+  <div class="actions">
+   <button class="primary" id="jump">JUMP</button><button id="swing">BOOST</button>
+   <button id="enter">ENTER CAR</button><button id="action">ACTION</button>
+  </div>
+ </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8799b5); scene.fog=new THREE.Fog(0x8799b5,65,220);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xbfd9ff,0x263044,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-35,70,25);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),mat(0x344b43));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x222832),lineMat=mat(0xe4d7a3),sideMat=mat(0x747b7e);
+function road(x,z,w,d){let a=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),roadMat);a.position.set(x,.04,z);a.receiveShadow=true;scene.add(a);
+ if(w>d){for(let xx=x-w/2+5;xx<x+w/2-3;xx+=9){let l=new THREE.Mesh(new THREE.BoxGeometry(3,.025,.16),lineMat);l.position.set(xx,.11,z);scene.add(l)}}
+ else {for(let zz=z-d/2+5;zz<z+d/2-3;zz+=9){let l=new THREE.Mesh(new THREE.BoxGeometry(.16,.025,3),lineMat);l.position.set(x,.11,zz);scene.add(l)}}
+}
+for(let i=-100;i<=100;i+=40){road(0,i,230,12);road(i,0,12,230)}
+// river and bridges
+const river=new THREE.Mesh(new THREE.BoxGeometry(230,.3,17),new THREE.MeshStandardMaterial({color:0x176b91,roughness:.22,metalness:.25}));river.position.set(0,.0,65);scene.add(river);
+for(let x of [-55,55]){let b=new THREE.Mesh(new THREE.BoxGeometry(24,.7,22),mat(0x555e68));b.position.set(x,.35,65);scene.add(b)}
+// buildings on city blocks
+for(let x=-90;x<=90;x+=20)for(let z=-90;z<=90;z+=20){
+ if(Math.abs(x)<15||Math.abs(z)<15||Math.abs(z-65)<13)continue;
+ let h=8+Math.random()*25,w=8+Math.random()*5,d=8+Math.random()*5;
+ let colors=[0x39485c,0x65505b,0x465b62,0x4b4d60,0x6b6256];
+ let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(colors[Math.floor(Math.random()*colors.length)]));b.position.set(x,h/2,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+ let roof=new THREE.Mesh(new THREE.BoxGeometry(w+.3,.5,d+.3),mat(0x222b38));roof.position.set(x,h+.2,z);scene.add(roof);
+ for(let y=2;y<h-1;y+=3)for(let sx of [-1,1]){let win=new THREE.Mesh(new THREE.BoxGeometry(.12,1.1,1.2),mat(0xffc66a,.4,.2));win.position.set(x+sx*(w/2+.07),y,z);scene.add(win)}
+}
+// street trees
+for(let x=-100;x<=100;x+=20)for(let z=-100;z<=100;z+=20){if(Math.abs(x)<12||Math.abs(z)<12)continue;
+ let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.35,3,7),mat(0x60452f));trunk.position.set(x,1.5,z);scene.add(trunk);
+ let crown=new THREE.Mesh(new THREE.SphereGeometry(2.1,8,7),mat(0x286044));crown.position.set(x,4,z);scene.add(crown);
+}
+// hero
+const hero=new THREE.Group();scene.add(hero);
+const red=mat(0xa91532),black=mat(0x111722),glow=mat(0xff354f,.3,.3);
+function part(g,geo,ma,x,y,z){let o=new THREE.Mesh(geo,ma);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o}
+part(hero,new THREE.CylinderGeometry(.48,.55,1.25,10),black,0,1.55,0);
+part(hero,new THREE.SphereGeometry(.43,12,10),red,0,2.45,0);
+part(hero,new THREE.BoxGeometry(.55,.12,.12),glow,0,2.5,.38);
+part(hero,new THREE.BoxGeometry(.7,.28,.18),red,0,1.9,.48);
+let legs=[];
+for(let s of [-1,1]){let leg=new THREE.Group();leg.position.set(s*.23,1,0);hero.add(leg);part(leg,new THREE.BoxGeometry(.25,.9,.3),black,0,-.42,0);legs.push(leg);
+ let arm=new THREE.Mesh(new THREE.BoxGeometry(.22,.9,.24),red);arm.position.set(s*.58,1.55,0);hero.add(arm)}
+hero.position.set(0,0,0);
+// cars
+const cars=[];function makeCar(x,z,color){let g=new THREE.Group();scene.add(g);part(g,new THREE.BoxGeometry(3.4,1,5.8),mat(color,.45,.3),0,.85,0);part(g,new THREE.BoxGeometry(2.6,1,2.6),mat(0x263c50,.3,.3),0,1.55,-.35);
+ let wheels=[];for(let sx of [-1,1])for(let sz of [-1,1]){let w=part(g,new THREE.CylinderGeometry(.55,.55,.35,12),black,sx*1.7,.55,sz*1.8);w.rotation.z=Math.PI/2;wheels.push(w)}
+ g.position.set(x,0,z);cars.push({g,wheels,speed:0});return g}
+makeCar(18,8,0xb52639);makeCar(-28,-22,0x2478a4);makeCar(40,-42,0xd6a12e);makeCar(-48,38,0x3caa76);
+let activeCar=-1;
+// crystals
+const crystals=[];for(let i=0;i<10;i++){let a=new THREE.Mesh(new THREE.OctahedronGeometry(.8),new THREE.MeshStandardMaterial({color:0xb54cff,emissive:0x5c1688,emissiveIntensity:1.5}));a.position.set((Math.random()-.5)*170,1.4,(Math.random()-.5)*170);scene.add(a);crystals.push(a)}
+// NPCs
+const npcs=[];for(let i=0;i<9;i++){let n=new THREE.Group();part(n,new THREE.CylinderGeometry(.32,.4,1.1,8),mat([0x397ca2,0x9b653d,0x55875b][i%3]),0,.8,0);part(n,new THREE.SphereGeometry(.3,8,8),mat(0xc58e68),0,1.55,0);n.position.set((Math.random()-.5)*120,0,(Math.random()-.5)*120);scene.add(n);npcs.push(n)}
+let xp=0,collected=0,velY=0, jumping=false, boost=0, yaw=0,camPitch=.25;
+const keys={};addEventListener('keydown',e=>{keys[e.key]=true;if(e.key.toLowerCase()==='e')enterCar();if(e.key===' ')jump()});addEventListener('keyup',e=>keys[e.key]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+function toast(t){let el=document.querySelector('#toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',2200)}
+function jump(){if(!jumping){velY=9;jumping=true}}
+document.querySelector('#jump').onclick=jump;document.querySelector('#swing').onclick=()=>{boost=1.5;toast('Shadow boost activated!')};
+function enterCar(){let nearest=-1,dist=7;cars.forEach((c,i)=>{let d=c.g.position.distanceTo(hero.position);if(d<dist){dist=d;nearest=i}});if(nearest>=0){activeCar=activeCar===nearest?-1:nearest;toast(activeCar>=0?'Vehicle entered':'Vehicle exited')}else toast('Move closer to a car')}
+document.querySelector('#enter').onclick=enterCar;
+document.querySelector('#action').onclick=()=>{if(collected===10){xp+=500;collected=0;crystals.forEach(c=>c.visible=true);toast('IMPOSSIBLE MISSION COMPLETE! +500 XP')}else toast('Collect all 10 crystals first!')};
+let dragging=false,lastX=0,lastY=0;renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY});addEventListener('pointerup',()=>dragging=false);addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.006;camPitch=Math.max(-.1,Math.min(.8,camPitch+(e.clientY-lastY)*.003));lastX=e.clientX;lastY=e.clientY}});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04),forward=0,side=0;
+ if(keys.ArrowUp||keys.w||keys.W)forward=1;if(keys.ArrowDown||keys.s||keys.S)forward=-1;if(keys.ArrowLeft||keys.a||keys.A)side=-1;if(keys.ArrowRight||keys.d||keys.D)side=1;
+ let moving=forward||side,run=keys.Shift||keys.ShiftLeft,speed=(run?12:7)*(boost>0?2:1);boost=Math.max(0,boost-dt);
+ if(activeCar>=0){let c=cars[activeCar];c.speed+=(forward*16-c.speed)*dt*2.5;c.g.rotation.y=yaw;c.g.position.x+=Math.sin(yaw)*c.speed*dt;c.g.position.z+=Math.cos(yaw)*c.speed*dt;c.wheels.forEach(w=>w.rotation.x+=c.speed*dt);hero.position.copy(c.g.position);hero.position.y=0;hero.rotation.y=yaw}
+ else{let fx=Math.sin(yaw),fz=Math.cos(yaw);hero.position.x+=(fx*forward+Math.cos(yaw)*side)*speed*dt;hero.position.z+=(fz*forward-Math.sin(yaw)*side)*speed*dt;if(moving)hero.rotation.y=yaw+Math.atan2(side,forward);velY-=22*dt;hero.position.y+=velY*dt;if(hero.position.y<0){hero.position.y=0;velY=0;jumping=false}legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(clock.elapsedTime*12+i*Math.PI)*.65:0)}
+ hero.position.x=THREE.MathUtils.clamp(hero.position.x,-112,112);hero.position.z=THREE.MathUtils.clamp(hero.position.z,-112,112);
+ crystals.forEach(c=>{c.rotation.y+=dt*1.4;c.position.y=1.4+Math.sin(clock.elapsedTime*2+c.position.x)*.25;if(c.visible&&c.position.distanceTo(hero.position)<2.4){c.visible=false;collected++;xp+=50;document.querySelector('#crystals').textContent=collected+'/10';document.querySelector('#xp').textContent=xp;toast('Crystal collected +50 XP')}});
+ npcs.forEach((n,i)=>{n.rotation.y=Math.sin(clock.elapsedTime*.5+i)*.3});
+ let target=hero.position.clone();target.y+=1.5;let dist=activeCar>=0?13:9;let desired=new THREE.Vector3(target.x-Math.sin(yaw)*dist, target.y+4+camPitch*5,target.z-Math.cos(yaw)*dist);camera.position.lerp(desired,.12);camera.lookAt(target);
+ renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body></html>
